@@ -32,6 +32,8 @@ while true; do
   # ponytail: fuso fixo UTC-3 (Recife não tem horário de verão). Relógio errado? confira a hora do Kindle com `date`.
   hora=$(TZ=UTC+3 date +%H%M)
   if [ "$hora" != "$anterior" ]; then
+    # a cada 5 min redesenha o fundo (sem piscar): se o Kindle limpar a tela (ex.: tirar o carregador), volta sozinho
+    [ $(( $(date +%s) / 60 % 5 )) -eq 0 ] && eips -g "$D/kindle.png"
     # pos.txt (gerado pelo gerar.py) = "x y" dos 5 espaços H H : M M, já na tela girada
     set -- $(cat "$D/pos.txt")
     eips -g "$D/d$(echo $hora | cut -c1).png" -x $1 -y $2
