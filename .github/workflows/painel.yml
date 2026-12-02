@@ -1,6 +1,7 @@
 name: painel
 on:
-  schedule: [{ cron: "*/30 * * * *" }]
+  # minutos "quebrados": o GitHub atrasa/descarta agendamentos em :00 e :30 (horário de pico)
+  schedule: [{ cron: "13,43 * * * *" }]
   workflow_dispatch:
 permissions: { contents: write, pages: write, id-token: write }
 concurrency: { group: pages, cancel-in-progress: true }
