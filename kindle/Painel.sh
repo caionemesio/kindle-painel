@@ -32,12 +32,13 @@ while true; do
   # ponytail: fuso fixo UTC-3 (Recife não tem horário de verão). Relógio errado? confira a hora do Kindle com `date`.
   hora=$(TZ=UTC+3 date +%H%M)
   if [ "$hora" != "$anterior" ]; then
-    # posições x: (1072 - 4*170 - 80) / 2 = 156, depois de 170 em 170 com os ':' de 80 no meio
-    eips -g "$D/d$(echo $hora | cut -c1).png" -x 156 -y 70
-    eips -g "$D/d$(echo $hora | cut -c2).png" -x 326 -y 70
-    eips -g "$D/dp.png"                       -x 496 -y 70
-    eips -g "$D/d$(echo $hora | cut -c3).png" -x 576 -y 70
-    eips -g "$D/d$(echo $hora | cut -c4).png" -x 746 -y 70
+    # pos.txt (gerado pelo gerar.py) = "x y" dos 5 espaços H H : M M, já na tela girada
+    set -- $(cat "$D/pos.txt")
+    eips -g "$D/d$(echo $hora | cut -c1).png" -x $1 -y $2
+    eips -g "$D/d$(echo $hora | cut -c2).png" -x $3 -y $4
+    eips -g "$D/dp.png"                       -x $5 -y $6
+    eips -g "$D/d$(echo $hora | cut -c3).png" -x $7 -y $8
+    eips -g "$D/d$(echo $hora | cut -c4).png" -x $9 -y ${10}
     anterior=$hora
   fi
   sleep 10

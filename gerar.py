@@ -1,4 +1,4 @@
-"""Gera o painel do Kindle 11 (1072x1448) + os dígitos do relógio.
+"""Gera o painel do Kindle 11 deitado (1448x1072, girado para a tela 1072x1448) + os dígitos do relógio.
 Uso: python gerar.py [pasta_saida]   |   python gerar.py teste
 """
 import json
@@ -11,9 +11,10 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 LAT, LON = -7.776, -34.892  # Itapissuma-PE
-W, H, M = 1072, 1448, 56
-# O relógio é desenhado pelo Kindle (Painel.sh) em cima da faixa y=70..350, que fica em branco aqui.
-DIG_W, DIG_H, DP_W = 170, 280, 80  # Painel.sh usa os mesmos tamanhos
+PORTA_USB = "direita"  # lado da entrada USB com o Kindle deitado: "direita" ou "esquerda"
+W, H, M = 1448, 1072, 48  # painel deitado
+# Relógio: o Kindle (Painel.sh) cola os dígitos nas posições de pos.txt; aqui a faixa fica em branco.
+DIG_W, DIG_H, DP_W, REL_X, REL_Y = 140, 250, 64, 62, 40
 
 INK, CINZA, CLARO, CARD = 25, 115, 215, 240  # tons de cinza (o e-ink tem 16)
 DIAS = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"]
@@ -58,6 +59,22 @@ def proximo_feriado(feriados, hoje):
 
 def brl(v):
     return f"{float(v):.2f}".replace(".", ",")
+
+
+def girar(im):
+    """Painel deitado -> tela em pé do Kindle."""
+    return im.transpose(Image.ROTATE_270 if PORTA_USB == "direita" else Image.ROTATE_90)
+
+
+def pos_na_tela(x, y, w, h):
+    """Canto de um retângulo do painel deitado, depois de girado para a tela em pé."""
+    return (H - y - h, x) if PORTA_USB == "direita" else (y, W - x - w)
+
+
+def relogio():
+    """[(x, largura)] dos 5 espaços do relógio HH:MM no painel deitado."""
+    return [(REL_X, DIG_W), (REL_X + DIG_W, DIG_W), (REL_X + 2 * DIG_W, DP_W),
+            (REL_X + 2 * DIG_W + DP_W, DIG_W), (REL_X + 3 * DIG_W + DP_W, DIG_W)]
 
 
 def icone(tipo, tam, fundo=255):
@@ -143,9 +160,9 @@ def gerar(saida):
     try:
         fer = get(f"https://brasilapi.com.br/api/feriados/v1/{hoje.year}") + \
               get(f"https://brasilapi.com.br/api/feriados/v1/{hoje.year + 1}")
-        feriado = "Próximo feriado: " + proximo_feriado(fer, agora[:10])
+        feriado = proximo_feriado(fer, agora[:10])
     except Exception:
-        feriado = ""
+        feriado = "—"
 
     img = Image.new("L", (W, H), 255)
     g = ImageDraw.Draw(img)
@@ -156,69 +173,81 @@ def gerar(saida):
     def card(x0, y0, x1, y1):
         g.rounded_rectangle((x0, y0, x1, y1), radius=32, fill=CARD)
 
-    txt((W - M, 34), f"atualizado {agora[11:16]}", 22, cor=CINZA, anchor="rm")
-    txt((W // 2, 388), f"{DIAS[hoje.weekday()]}, {hoje.day} de {MESES[hoje.month - 1]}", 44, "Inter-Medium", CINZA)
+    def par(x, y, rot, valor, tam=36):  # [ícone ou rótulo] + valor, centralizados em x
+        icon = rot in ("nascer", "por")
+        larg = 44 if icon else fonte(30, "Inter-Medium").getlength(rot)
+        x0 = x - (larg + 12 + fonte(tam, "Inter-SemiBold").getlength(valor)) / 2
+        if icon:
+            img.paste(icone(rot, 44, CARD), (int(x0), int(y - 22)))
+        else:
+            txt((x0, y), rot, 30, "Inter-Medium", CINZA, anchor="lm")
+        txt((x0 + larg + 12, y), valor, tam, "Inter-SemiBold", anchor="lm")
 
-    # clima agora
-    card(M, 440, W - M, 740)
+    # ---- coluna esquerda: relógio, data, clima agora ----
+    E0, E1 = M, 700
+    ec = (E0 + E1) // 2
+    txt((ec, 330), f"{DIAS[hoje.weekday()]}, {hoje.day} de {MESES[hoje.month - 1]}", 40, "Inter-Medium", CINZA)
+
+    card(E0, 385, E1, H - M)
     ic, desc = tempo(cur["weather_code"])
     if not cur["is_day"]:
         ic = {"sol": "lua", "sol_nuvem": "lua_nuvem"}.get(ic, ic)
-    img.paste(icone(ic, 210, CARD), (M + 30, 485))
-    txt((M + 265, 590), f"{round(cur['temperature_2m'])}°", 190, "InterDisplay-Bold", anchor="lm")
-    direita = W - M - 44
-    txt((direita, 530), desc, 46, "Inter-SemiBold", anchor="rm")
-    txt((direita, 592), f"sensação {round(cur['apparent_temperature'])}°", 36, cor=CINZA, anchor="rm")
-    txt((direita, 648), f"↓ {round(d['temperature_2m_min'][0])}°    ↑ {round(d['temperature_2m_max'][0])}°",
-        36, "Inter-Medium", anchor="rm")
+    img.paste(icone(ic, 190, CARD), (E0 + 40, 425))
+    txt((E0 + 260, 520), f"{round(cur['temperature_2m'])}°", 180, "InterDisplay-Bold", anchor="lm")
+    txt((ec, 685), desc, 46, "Inter-SemiBold")
+    txt((ec, 742), f"sensação {round(cur['apparent_temperature'])}°", 36, cor=CINZA)
+    txt((ec, 796), f"↓ {round(d['temperature_2m_min'][0])}°    ↑ {round(d['temperature_2m_max'][0])}°",
+        36, "Inter-Medium")
+    g.line((E0 + 40, 860, E1 - 40, 860), fill=CLARO, width=2)
+    g.line((ec, 890, ec, 990), fill=CLARO, width=2)
+    par((E0 + ec) / 2, 940, "nascer", d["sunrise"][0][11:])
+    par((ec + E1) / 2, 940, "por", d["sunset"][0][11:])
 
-    # chuva nas próximas horas, em barrinhas
-    txt((M + 8, 788), "Chance de chuva", 30, "Inter-Medium", CINZA, anchor="lm")
+    # ---- coluna direita: chuva, próximos dias, cotações, feriado ----
+    D0, D1 = 748, W - M
+    txt((D1, 30), f"atualizado {agora[11:16]}", 22, cor=CINZA, anchor="rm")
+    txt((D0 + 8, 80), "Chance de chuva", 30, "Inter-Medium", CINZA, anchor="lm")
     slots = chuva_proximas(m["hourly"]["time"], m["hourly"]["precipitation_probability"], agora)
-    col = (W - 2 * M) / len(slots)
+    col = (D1 - D0) / len(slots)
     for k, (hora, p) in enumerate(slots):
-        x = M + col * (k + 0.5)
-        txt((x, 840), f"{p}%", 30, "Inter-SemiBold", INK if p >= 50 else CINZA)
-        g.rounded_rectangle((x - 22, 868, x + 22, 968), radius=12, fill=CLARO)
-        h = round(100 * p / 100)
+        x = D0 + col * (k + 0.5)
+        txt((x, 135), f"{p}%", 30, "Inter-SemiBold", INK if p >= 50 else CINZA)
+        g.rounded_rectangle((x - 22, 165, x + 22, 295), radius=12, fill=CLARO)
+        h = round(130 * p / 100)
         if h >= 4:
-            g.rounded_rectangle((x - 22, 968 - h, x + 22, 968), radius=min(12, h // 2), fill=INK)
-        txt((x, 998), hora, 28, cor=CINZA)
+            g.rounded_rectangle((x - 22, 295 - h, x + 22, 295), radius=min(12, h // 2), fill=INK)
+        txt((x, 325), hora, 28, cor=CINZA)
 
-    # próximos 3 dias
-    larg = (W - 2 * M - 2 * 24) / 3
+    larg = (D1 - D0 - 2 * 20) / 3
     for k in range(1, 4):
-        x0 = M + (k - 1) * (larg + 24)
+        x0 = D0 + (k - 1) * (larg + 20)
         x = x0 + larg / 2
-        card(x0, 1040, x0 + larg, 1262)
-        txt((x, 1080), CURTO[date.fromisoformat(d["time"][k]).weekday()], 36, "Inter-SemiBold")
-        img.paste(icone(tempo(d["weather_code"][k])[0], 96, CARD), (int(x - 48), 1105))
-        txt((x - 12, 1228), f"{round(d['temperature_2m_max'][k])}°", 38, "Inter-SemiBold", anchor="rm")
-        txt((x + 12, 1228), f"{round(d['temperature_2m_min'][k])}°", 38, cor=CINZA, anchor="lm")
+        card(x0, 385, x0 + larg, 660)
+        txt((x, 430), CURTO[date.fromisoformat(d["time"][k]).weekday()], 38, "Inter-SemiBold")
+        img.paste(icone(tempo(d["weather_code"][k])[0], 110, CARD), (int(x - 55), 465))
+        txt((x - 12, 615), f"{round(d['temperature_2m_max'][k])}°", 40, "Inter-SemiBold", anchor="rm")
+        txt((x + 12, 615), f"{round(d['temperature_2m_min'][k])}°", 40, cor=CINZA, anchor="lm")
 
-    # rodapé: sol e cotações
-    card(M, 1290, W - M, 1392)
-    col = (W - 2 * M) / 4
-    itens = [("nascer", d["sunrise"][0][11:]), ("por", d["sunset"][0][11:]), ("US$", dolar), ("€", euro)]
-    for k, (rot, valor) in enumerate(itens):
-        if k:
-            g.line((M + col * k, 1312, M + col * k, 1370), fill=CLARO, width=2)
-        icon = rot in ("nascer", "por")
-        larg_rot = 44 if icon else fonte(30, "Inter-Medium").getlength(rot)
-        x = M + col * (k + 0.5) - (larg_rot + 12 + fonte(36, "Inter-SemiBold").getlength(valor)) / 2  # centraliza o par
-        if icon:
-            img.paste(icone(rot, 44, CARD), (int(x), 1319))
-        else:
-            txt((x, 1341), rot, 30, "Inter-Medium", CINZA, anchor="lm")
-        txt((x + larg_rot + 12, 1341), valor, 36, "Inter-SemiBold", anchor="lm")
-    txt((W // 2, 1422), feriado, 28, cor=CINZA)
-    img.save(saida / "kindle.png")
+    card(D0, 690, D1, 820)
+    dc = (D0 + D1) / 2
+    g.line((dc, 715, dc, 795), fill=CLARO, width=2)
+    par((D0 + dc) / 2, 755, "US$", dolar, 40)
+    par((dc + D1) / 2, 755, "€", euro, 40)
 
+    card(D0, 850, D1, H - M)
+    txt((dc, 905), "Próximo feriado", 30, "Inter-Medium", CINZA)
+    txt((dc, 965), feriado, 36, "Inter-SemiBold")
+
+    girar(img).save(saida / "kindle.png")
+
+    # dígitos girados + posições na tela para o Painel.sh
+    fonte_rel = fonte(225, "InterDisplay-SemiBold")
     for ch, nome, w in [(str(n), f"d{n}", DIG_W) for n in range(10)] + [(":", "dp", DP_W)]:
         dig = Image.new("L", (w, DIG_H), 255)
-        ImageDraw.Draw(dig).text((w // 2, DIG_H // 2), ch, font=fonte(250, "InterDisplay-SemiBold"),
-                                 fill=INK, anchor="mm")
-        dig.save(saida / f"{nome}.png")
+        ImageDraw.Draw(dig).text((w // 2, DIG_H // 2), ch, font=fonte_rel, fill=INK, anchor="mm")
+        girar(dig).save(saida / f"{nome}.png")
+    (saida / "pos.txt").write_text(
+        " ".join(f"{px} {py}" for px, py in (pos_na_tela(x, REL_Y, w, DIG_H) for x, w in relogio())) + "\n")
 
 
 def teste():
@@ -233,6 +262,15 @@ def teste():
     assert proximo_feriado(fer, "2026-12-02") == "Natal · 25/12 · em 23 dias"
     assert proximo_feriado(fer, "2026-12-31") == "Ano novo · 01/01 · amanhã"
     assert tempo(0)[0] == "sol" and tempo(63)[0] == "chuva" and tempo(95)[0] == "trovoada"
+    # um retângulo marcado no painel deitado tem de cair onde pos_na_tela diz, depois de girado
+    global PORTA_USB
+    original = PORTA_USB
+    for lado in ("direita", "esquerda"):
+        PORTA_USB = lado
+        im = Image.new("L", (W, H), 0)
+        im.paste(255, (300, 40, 300 + DIG_W, 40 + DIG_H))
+        assert girar(im).getbbox()[:2] == pos_na_tela(300, 40, DIG_W, DIG_H), lado
+    PORTA_USB = original
     print("ok")
 
 
