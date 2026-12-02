@@ -1,0 +1,40 @@
+#!/bin/sh
+# Painel do Kindle. Baixa o fundo a cada 30 min e desenha o relógio a cada minuto.
+# Para sair: segure o botão liga/desliga e reinicie o Kindle.
+URL="https://caionemesio.github.io/kindle-painel"
+D=/mnt/us/extensions/painel/cache
+
+# roda em segundo plano para o KUAL não ficar travado esperando
+[ "$1" = bg ] || { nohup sh "$0" bg > /mnt/us/extensions/painel/log.txt 2>&1 & exit 0; }
+
+mkdir -p "$D"
+lipc-set-prop com.lab126.powerd preventScreenSaver 1
+stop lab126_gui 2>/dev/null   # desliga a interface do Kindle: o ghost touch deixa de fazer efeito
+sleep 3
+
+ultimo=0
+anterior=""
+while true; do
+  if [ $(( $(date +%s) - ultimo )) -ge 1800 ]; then
+    for f in kindle d0 d1 d2 d3 d4 d5 d6 d7 d8 d9 dp; do
+      curl -sf -o "$D/$f.tmp" "$URL/$f.png" && mv "$D/$f.tmp" "$D/$f.png"
+    done
+    eips -c
+    eips -f -g "$D/kindle.png"   # -f = atualização completa, limpa o "fantasma" do e-ink
+    ultimo=$(date +%s)
+    anterior=""
+  fi
+
+  # ponytail: fuso fixo UTC-3 (Recife não tem horário de verão). Relógio errado? confira a hora do Kindle com `date`.
+  hora=$(TZ=UTC+3 date +%H%M)
+  if [ "$hora" != "$anterior" ]; then
+    # posições x: (1072 - 4*170 - 80) / 2 = 156, depois de 170 em 170 com os ':' de 80 no meio
+    eips -g "$D/d$(echo $hora | cut -c1).png" -x 156 -y 70
+    eips -g "$D/d$(echo $hora | cut -c2).png" -x 326 -y 70
+    eips -g "$D/dp.png"                       -x 496 -y 70
+    eips -g "$D/d$(echo $hora | cut -c3).png" -x 576 -y 70
+    eips -g "$D/d$(echo $hora | cut -c4).png" -x 746 -y 70
+    anterior=$hora
+  fi
+  sleep 10
+done

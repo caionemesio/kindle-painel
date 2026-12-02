@@ -1,0 +1,26 @@
+name: painel
+on:
+  schedule: [{ cron: "*/30 * * * *" }]
+  workflow_dispatch:
+permissions: { contents: write, pages: write, id-token: write }
+concurrency: { group: pages, cancel-in-progress: true }
+jobs:
+  gerar:
+    runs-on: ubuntu-latest
+    environment: { name: github-pages }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: sudo apt-get install -y fonts-dejavu-core && pip install pillow
+      - run: python gerar.py teste && python gerar.py saida
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: saida }
+      - uses: actions/deploy-pages@v4
+      # O GitHub desliga agendamentos de repositório sem commit há 60 dias: commit vazio a cada 50.
+      - run: |
+          if [ $(( $(date +%s) - $(git log -1 --format=%ct) )) -gt 4320000 ]; then
+            git config user.name painel-bot
+            git config user.email painel-bot@users.noreply.github.com
+            git commit --allow-empty -m "mantém agendamento ativo" && git push
+          fi
