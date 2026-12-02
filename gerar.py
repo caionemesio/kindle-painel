@@ -15,6 +15,9 @@ PORTA_USB = "direita"  # lado da entrada USB com o Kindle deitado: "direita" ou 
 W, H, M = 1448, 1072, 48  # painel deitado
 # Relógio: o Kindle (Painel.sh) cola os dígitos nas posições de pos.txt; aqui a faixa fica em branco.
 DIG_W, DIG_H, DP_W, REL_X, REL_Y = 140, 250, 64, 62, 40
+# Pomodoro: o Kindle cola o card p_<estado>.png neste retângulo do painel deitado (x, y, largura, altura).
+POMO = (748, 690, 652, 130)
+FOCO, PAUSA = 25, 5  # minutos; vão para o painel.conf, o Painel.sh usa os mesmos
 
 INK, CINZA, CLARO, CARD = 25, 115, 215, 240  # tons de cinza (o e-ink tem 16)
 DIAS = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"]
@@ -55,10 +58,6 @@ def proximo_feriado(feriados, hoje):
     dias = (date.fromisoformat(f["date"]) - date.fromisoformat(hoje)).days
     quando = "amanhã" if dias == 1 else f"em {dias} dias"
     return f"{f['name']} · {f['date'][8:]}/{f['date'][5:7]} · {quando}"
-
-
-def brl(v):
-    return f"{float(v):.2f}".replace(".", ",")
 
 
 def girar(im):
@@ -131,6 +130,13 @@ def icone(tipo, tam, fundo=255):
         else:
             g.polygon([(u(0.56), u(0.66)), (u(0.42), u(0.84)), (u(0.52), u(0.84)),
                        (u(0.46), u(0.98)), (u(0.64), u(0.78)), (u(0.54), u(0.78)), (u(0.6), u(0.66))], fill=INK)
+    elif tipo == "timer":
+        for cresce, cor in ((st, INK), (0, fundo)):  # aro do cronômetro
+            circ(0.5, 0.56, u(0.34) + cresce, cor)
+        g.rounded_rectangle((u(0.42), u(0.04), u(0.58), u(0.14)), radius=u(0.03), fill=INK)  # botão de cima
+        traco(0.5, 0.14, 0.5, 0.22)
+        traco(0.5, 0.56, 0.5, 0.36)  # ponteiro
+        traco(0.5, 0.56, 0.63, 0.66)
     elif tipo in ("nascer", "por"):
         traco(0.1, 0.72, 0.9, 0.72)
         g.pieslice((u(0.28), u(0.5), u(0.72), u(0.94)), 180, 360, fill=INK)
@@ -150,14 +156,7 @@ def gerar(saida):
     agora = cur["time"]  # hora local de Recife, ex. 2026-12-02T14:15
     hoje = datetime.fromisoformat(agora)
 
-    # extras: se a API cair, o painel sai assim mesmo
-    try:
-        # Frankfurter (BCE, 1x por dia útil): a AwesomeAPI recusa os IPs do GitHub Actions
-        r = get("https://api.frankfurter.app/latest?from=USD&to=BRL,EUR")["rates"]
-        dolar, euro = brl(r["BRL"]), brl(r["BRL"] / r["EUR"])
-    except Exception:
-        dolar = euro = "—"
-    try:
+    try:  # se a API de feriados cair, o painel sai assim mesmo
         fer = get(f"https://brasilapi.com.br/api/feriados/v1/{hoje.year}") + \
               get(f"https://brasilapi.com.br/api/feriados/v1/{hoje.year + 1}")
         feriado = proximo_feriado(fer, agora[:10])
@@ -203,7 +202,7 @@ def gerar(saida):
     par((E0 + ec) / 2, 940, "nascer", d["sunrise"][0][11:])
     par((ec + E1) / 2, 940, "por", d["sunset"][0][11:])
 
-    # ---- coluna direita: chuva, próximos dias, cotações, feriado ----
+    # ---- coluna direita: chuva, próximos dias, pomodoro (colado pelo Kindle), feriado ----
     D0, D1 = 748, W - M
     txt((D1, 30), f"atualizado {agora[11:16]}", 22, cor=CINZA, anchor="rm")
     txt((D0 + 8, 80), "Chance de chuva", 30, "Inter-Medium", CINZA, anchor="lm")
@@ -228,12 +227,7 @@ def gerar(saida):
         txt((x - 12, 615), f"{round(d['temperature_2m_max'][k])}°", 40, "Inter-SemiBold", anchor="rm")
         txt((x + 12, 615), f"{round(d['temperature_2m_min'][k])}°", 40, cor=CINZA, anchor="lm")
 
-    card(D0, 690, D1, 820)
     dc = (D0 + D1) / 2
-    g.line((dc, 715, dc, 795), fill=CLARO, width=2)
-    par((D0 + dc) / 2, 755, "US$", dolar, 40)
-    par((dc + D1) / 2, 755, "€", euro, 40)
-
     card(D0, 850, D1, H - M)
     txt((dc, 905), "Próximo feriado", 30, "Inter-Medium", CINZA)
     txt((dc, 965), feriado, 36, "Inter-SemiBold")
@@ -246,8 +240,44 @@ def gerar(saida):
         dig = Image.new("L", (w, DIG_H), 255)
         ImageDraw.Draw(dig).text((w // 2, DIG_H // 2), ch, font=fonte_rel, fill=INK, anchor="mm")
         girar(dig).save(saida / f"{nome}.png")
-    (saida / "pos.txt").write_text(
-        " ".join(f"{px} {py}" for px, py in (pos_na_tela(x, REL_Y, w, DIG_H) for x, w in relogio())) + "\n")
+
+    for nome, card_img in cards_pomodoro():
+        girar(card_img).save(saida / f"{nome}.png")
+
+    # painel.conf: lido pelo Painel.sh (". painel.conf"). Mudar aqui não exige mexer no Kindle.
+    rel = " ".join(f"{px} {py}" for px, py in (pos_na_tela(x, REL_Y, w, DIG_H) for x, w in relogio()))
+    px, py = pos_na_tela(*POMO)
+    arquivos = " ".join(sorted(p.name for p in saida.glob("*.png")))
+    (saida / "painel.conf").write_text(
+        f'REL="{rel}"\nPOMO_X={px}\nPOMO_Y={py}\nFOCO={FOCO}\nPAUSA={PAUSA}\nARQUIVOS="{arquivos}"\n')
+
+
+def cards_pomodoro():
+    """[(nome, imagem)] do card do pomodoro: parado, foco N min e pausa N min (painel deitado)."""
+    _, _, w, h = POMO
+    estados = [("p_idle", None, 0, 0)] + [(f"p_foco_{n}", "Foco", n, FOCO) for n in range(1, FOCO + 1)] + \
+              [(f"p_pausa_{n}", "Pausa", n, PAUSA) for n in range(1, PAUSA + 1)]
+    for nome, rotulo, falta, total in estados:
+        im = Image.new("L", (w, h), 255)
+        g = ImageDraw.Draw(im)
+        g.rounded_rectangle((0, 0, w - 1, h - 1), radius=32, fill=CARD)
+        im.paste(icone("timer", 70, CARD), (28, (h - 70) // 2))
+        if rotulo is None:
+            g.text((122, 48), "Pomodoro", font=fonte(36, "Inter-SemiBold"), fill=INK, anchor="lm")
+            g.text((122, 90), "aperte 2× o botão liga/desliga", font=fonte(26), fill=CINZA, anchor="lm")
+        else:
+            num = fonte(64, "InterDisplay-Bold")
+            g.text((122, h // 2), str(falta), font=num, fill=INK, anchor="lm")
+            g.text((122 + num.getlength(str(falta)) + 8, h // 2 + 12), "min", font=fonte(28, "Inter-Medium"),
+                   fill=CINZA, anchor="ls")
+            g.text((290, 46), rotulo, font=fonte(32, "Inter-SemiBold"), fill=INK, anchor="lm")
+            g.text((w - 32, 46), "2× para parar", font=fonte(22), fill=CINZA, anchor="rm")
+            x0, x1, y0, y1 = 290, w - 32, 78, 100  # barra: quanto do tempo já passou
+            g.rounded_rectangle((x0, y0, x1, y1), radius=11, fill=CLARO)
+            feito = round((x1 - x0) * (total - falta) / total)
+            if feito >= 22:
+                g.rounded_rectangle((x0, y0, x0 + feito, y1), radius=11, fill=INK if rotulo == "Foco" else CINZA)
+        yield nome, im
 
 
 def teste():
@@ -262,6 +292,9 @@ def teste():
     assert proximo_feriado(fer, "2026-12-02") == "Natal · 25/12 · em 23 dias"
     assert proximo_feriado(fer, "2026-12-31") == "Ano novo · 01/01 · amanhã"
     assert tempo(0)[0] == "sol" and tempo(63)[0] == "chuva" and tempo(95)[0] == "trovoada"
+    nomes = [n for n, _ in cards_pomodoro()]  # o Painel.sh pede p_foco_1..FOCO e p_pausa_1..PAUSA
+    assert nomes[0] == "p_idle" and f"p_foco_{FOCO}" in nomes and f"p_pausa_{PAUSA}" in nomes
+    assert len(nomes) == 1 + FOCO + PAUSA
     # um retângulo marcado no painel deitado tem de cair onde pos_na_tela diz, depois de girado
     global PORTA_USB
     original = PORTA_USB
