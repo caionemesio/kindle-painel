@@ -1,5 +1,0 @@
-{
-  "items": [
-    { "name": "Iniciar painel", "priority": 1, "action": "/bin/sh", "params": "/mnt/us/extensions/painel/painel.sh" }
-  ]
-}

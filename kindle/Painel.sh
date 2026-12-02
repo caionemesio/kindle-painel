@@ -1,13 +1,17 @@
 #!/bin/sh
-# Painel do Kindle. Baixa o fundo a cada 30 min e desenha o relógio a cada minuto.
+# Name: Painel
+# Author: Caio
+#
+# Scriptlet: copie para a pasta documents do Kindle e toque em "Painel" na biblioteca.
+# Baixa o fundo a cada 30 min e desenha o relógio a cada minuto.
 # Para sair: segure o botão liga/desliga e reinicie o Kindle.
 URL="https://caionemesio.github.io/kindle-painel"
-D=/mnt/us/extensions/painel/cache
+D=/mnt/us/painel
 
-# roda em segundo plano para o KUAL não ficar travado esperando
-[ "$1" = bg ] || { nohup sh "$0" bg > /mnt/us/extensions/painel/log.txt 2>&1 & exit 0; }
+# roda em segundo plano, desligado de quem abriu o script, para sobreviver ao fim da interface
+[ "$1" = bg ] || { mkdir -p "$D"; nohup sh "$0" bg > "$D/log.txt" 2>&1 & exit 0; }
+trap '' HUP TERM
 
-mkdir -p "$D"
 lipc-set-prop com.lab126.powerd preventScreenSaver 1
 stop lab126_gui 2>/dev/null   # desliga a interface do Kindle: o ghost touch deixa de fazer efeito
 sleep 3
