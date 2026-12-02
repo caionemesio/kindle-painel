@@ -73,8 +73,9 @@ def gerar(saida):
 
     # extras: se a API cair, o painel sai assim mesmo
     try:
-        c = get("https://economia.awesomeapi.com.br/json/last/USD-BRL,EUR-BRL")
-        moedas = f"Dólar {brl(c['USDBRL']['bid'])}   ·   Euro {brl(c['EURBRL']['bid'])}"
+        # Frankfurter (BCE, 1x por dia útil): a AwesomeAPI recusa os IPs do GitHub Actions
+        r = get("https://api.frankfurter.app/latest?from=USD&to=BRL,EUR")["rates"]
+        moedas = f"Dólar {brl(r['BRL'])}   ·   Euro {brl(r['BRL'] / r['EUR'])}"
     except Exception:
         moedas = "Cotações indisponíveis"
     try:
@@ -98,9 +99,9 @@ def gerar(saida):
     g.text((480, 615), f"sensação {round(cur['apparent_temperature'])}°", font=fonte(44), anchor="lm")
     g.text((480, 675), f"mín {round(d['temperature_2m_min'][0])}°  ·  máx {round(d['temperature_2m_max'][0])}°",
            font=fonte(44), anchor="lm")
-    chuva = "   ".join(f"{h} {p}%" for h, p in chuva_proximas(m["hourly"]["time"],
-                                                            m["hourly"]["precipitation_probability"], agora))
-    g.text((meio, 775), f"chuva:  {chuva}", font=fonte(42), anchor="mm")
+    chuva = "  ".join(f"{h} {p}%" for h, p in chuva_proximas(m["hourly"]["time"],
+                                                           m["hourly"]["precipitation_probability"], agora))
+    g.text((meio, 775), f"chuva:  {chuva}", font=fonte(36), anchor="mm")
     linha(840)
 
     for k in range(1, 4):  # próximos 3 dias
