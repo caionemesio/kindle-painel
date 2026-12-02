@@ -20,8 +20,8 @@ ultimo=0
 anterior=""
 while true; do
   if [ $(( $(date +%s) - ultimo )) -ge 1800 ]; then
-    for f in kindle d0 d1 d2 d3 d4 d5 d6 d7 d8 d9 dp; do
-      curl -sf -o "$D/$f.tmp" "$URL/$f.png" && mv "$D/$f.tmp" "$D/$f.png"
+    for f in kindle.png d0.png d1.png d2.png d3.png d4.png d5.png d6.png d7.png d8.png d9.png dp.png pos.txt; do
+      curl -sf -o "$D/$f.tmp" "$URL/$f" && mv "$D/$f.tmp" "$D/$f"
     done
     eips -c
     eips -f -g "$D/kindle.png"   # -f = atualização completa, limpa o "fantasma" do e-ink
